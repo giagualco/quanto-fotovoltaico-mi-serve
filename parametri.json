@@ -1,0 +1,120 @@
+{
+  "_nota": "Fonte di verità documentale delle costanti usate dal calcolatore. I valori sono replicati dentro index.html, che deve restare un file unico e funzionante anche offline: quando si aggiorna un numero qui, va aggiornato anche là. Ogni voce porta la fonte e la data.",
+  "aggiornato": "2026-08-14",
+
+  "prezzo_energia_eur_kwh": {
+    "valore": 0.3163,
+    "descrizione": "Prezzo per il cliente domestico tipo, imposte incluse",
+    "fonte": "ARERA, cliente tipo vulnerabile in maggior tutela, III trimestre 2026 (dal 1 luglio 2026)",
+    "url": "https://www.arera.it/",
+    "serie_2026": {"I_trimestre": 0.2797, "II_trimestre": 0.3024, "III_trimestre": 0.3163},
+    "nota": "Nei primi nove mesi del 2026 il prezzo è salito del 13,1%. Va riverificato a ogni trimestre."
+  },
+
+  "valore_energia_immessa_eur_kwh": {
+    "valore": 0.115,
+    "descrizione": "Ritiro dedicato GSE, prezzo zonale medio",
+    "fonte": "GSE, prezzo zonale medio 2025 (~115 EUR/MWh). Il dato 2026 completo esce a consuntivo",
+    "url": "https://www.gse.it/servizi-per-te/fotovoltaico/ritiro-dedicato/regolazione-economica-del-servizio",
+    "pavimento_pmg_eur_mwh": 47.5,
+    "nota": "Il prezzo minimo garantito 2026 per il fotovoltaico è 47,5 EUR/MWh (era 46,8 nel 2025), da tabella ufficiale ARERA allegata al comunicato del 29/01/2026. Funziona da pavimento: il GSE conguaglia se il prezzo zonale è superiore, quindi con lo zonale a 115 il PMG non morde. Lo scambio sul posto è chiuso ai nuovi impianti (art. 9 c.2 D.Lgs. 199/2021, delibere ARERA 78/2025 e 213/2025)."
+  },
+
+  "producibilita_kwh_per_kwp_anno": {
+    "Nord": 1282,
+    "Centro": 1370,
+    "Sud": 1456,
+    "fonte": "PVGIS del Joint Research Centre della Commissione europea, interrogato via API città per città",
+    "url": "https://re.jrc.ec.europa.eu/pvg_tools/it/",
+    "ipotesi": "Tetto inclinato 35 gradi esposto a sud, montaggio su edificio, perdite di sistema 14%",
+    "citta_interrogate": {
+      "Nord": {"Milano": 1276, "Bologna": 1288},
+      "Centro": {"Firenze": 1313, "Roma": 1427},
+      "Sud": {"Bari": 1456, "Palermo": 1455}
+    },
+    "nota": "Più alti dei 1.100-1.150 che circolano nelle guide divulgative, perché PVGIS calcola il caso ideale. Per questo il calcolatore chiede l'orientamento e applica la penalità qui sotto."
+  },
+
+  "penalita_orientamento": {
+    "sud": 1.0,
+    "sudest_sudovest": 0.95,
+    "est_ovest": 0.80,
+    "tetto_piano": 0.85,
+    "non_so": 0.92,
+    "fonte": "PVGIS, misurato su Bologna a 30 gradi variando l'azimut",
+    "valori_misurati_kwh_kwp": {"sud": 1281, "sud_est": 1219, "sud_ovest": 1203, "est": 1044, "ovest": 1022, "piano": 1091}
+  },
+
+  "balcone": {
+    "fattore_resa_verticale": 0.67,
+    "fonte": "PVGIS, pannello verticale a 90 gradi esposto a sud contro tetto a 35 gradi",
+    "potenza_kw": 0.8,
+    "costo_kit_eur": 800,
+    "soglia_plug_and_play_w": 350,
+    "soglia_procedura_semplificata_w": 800,
+    "energia_immessa_remunerata": false,
+    "fonte_normativa": "Testo Integrato Connessioni Attive (Allegato A delibera ARG/elt 99/08): art. 1.1 lett. kkk definisce plug & play fino a 350 W secondo CEI 0-21; artt. 6ter.3 e 6ter.8 la Comunicazione Unica senza corrispettivo; art. 13ter.4 la rinuncia a qualsiasi remunerazione dell'energia immessa. Art. 6ter.1 lett. ii: la procedura non si applica se sul punto di connessione sono già connessi altri impianti di produzione.",
+    "nota": "L'affermazione diffusa secondo cui il limite plug and play sarebbe stato alzato a 800 W non trova riscontro in nessuna fonte primaria. CEI 0-21:2025-10, definizione 3.35, conferma i 350 W."
+  },
+
+  "autoconsumo": {
+    "modello": "autoconsumata = TETTO * consumo * (1 - e^(-CURVA * produzione/consumo))",
+    "tetto_base": 0.328,
+    "curva": 2.8,
+    "moltiplicatori_uso": {"casa_abitata_di_giorno": 1.30, "elettrodomestici_programmabili": 1.10, "casa_vuota": 0.80},
+    "guadagno_batteria": "0,49 * (1 - e^(-1,65 * kWh_batteria / consumo_giornaliero))",
+    "fonte": "Simulatore ENEA, Report RdS/PAR2018/100, Ricerca di Sistema Elettrico. Utenza domestica da 3.400 kWh/anno: FV 2,5 kW -> 35,1%, 3 kW -> 30,3%, 3,5 kW -> 26,7%. Con accumulo su FV 3 kW: +4 kWh -> 55,2%, +6 kWh -> 65,5%, +10 kWh -> 71,0%",
+    "riscontro": "Murano, Caffari, Calabrese (ENEA), Sustainability 2025, 17, 10600: 32,0% senza accumulo e 68,7% con 5,76 kWh, su consumi misurati per un anno a 15 minuti",
+    "riferimento_misurato": {
+      "valore": 0.461,
+      "descrizione": "Media del settore residenziale italiano nel 2024 (3.745 GWh autoconsumati su 8.119 prodotti)",
+      "fonte": "GSE, Rapporto Statistico Solare Fotovoltaico 2024",
+      "avvertenza": "Non è il caso 'senza batteria': a fine 2024 il 44% degli impianti domestici aveva già un accumulo. Serve come test di plausibilità del modello, non come valore da usare."
+    },
+    "nota": "Nessuna fonte italiana pubblica la quota di autoconsumo distinta fra impianti con e senza accumulo su un campione statistico. Il '30-40%' che circola ovunque viene da uno studio su smart meter tedeschi (Klingler & Schuhmacher, Energy Efficiency 2018), non da dati italiani."
+  },
+
+  "costi": {
+    "impianto_eur_per_kwp": {"3_kwp": 1800, "4_5_kwp": 1650, "6_kwp": 1500},
+    "fonte": "IEA-PVPS Task 1, National Survey Report of PV Power Applications in Italy 2024, su indagine GSE: 1,39 EUR/W IVA esclusa nel 2024, pari a 1.530 EUR/kWp con IVA al 10%, più il rincaro 2026 riportato dal settore",
+    "url": "https://iea-pvps.org/wp-content/uploads/2025/10/NSR-of-PV-Power-Applications-in-Italy-2024.pdf",
+    "accumulo_eur_per_kwh": 800,
+    "forbice_accumulo": "600-900 EUR/kWh installati",
+    "dato_scartato": {
+      "valore": 2300,
+      "fonte": "ENEA, comunicato del 23/04/2026",
+      "perche_scartato": "È un costo dichiarato ai fini delle detrazioni, non un prezzo di offerta, e cade al 96% del massimale di legge di 2.400 EUR/kWp (art. 119 DL 34/2020). L'accumulo, 950 contro 1.000 EUR/kWh, è al 95%. Va citato in nota, non usato come valore di mercato."
+    }
+  },
+
+  "fisco": {
+    "detrazione_2026_abitazione_principale": 0.50,
+    "detrazione_2026_altri_immobili": 0.36,
+    "detrazione_2027_abitazione_principale": 0.36,
+    "detrazione_2027_altri_immobili": 0.30,
+    "massimale_eur": 96000,
+    "rate_annuali": 10,
+    "fonte": "Legge 30 dicembre 2025 n. 199 (Bilancio 2026), coordinata con la legge 207/2024",
+    "nota": "Il massimale è per unità immobiliare e comprende impianto e accumulo: non sono due tetti separati."
+  },
+
+  "durata": {
+    "vita_impianto_anni": {"IRENA": 25, "Fraunhofer_ISE_rooftop_sotto_30kwp": 30},
+    "garanzia_inverter_anni": 10,
+    "degrado_moduli_annuo": {"garantito_da_datasheet": 0.0035, "mediana_misurata": 0.005, "fonte_misura": "NREL, Jordan & Kurtz"},
+    "batteria": {
+      "garanzia_anni": 10,
+      "degrado_annuo": 0.025,
+      "fonte_degrado": "Figgener et al., Nature Energy 2024 (21 impianti reali, fino a 8 anni), ripreso da HTW Berlin, Stromspeicher-Inspektion 2026: 2-3 punti di capacità l'anno",
+      "cicli_equivalenti_annui": "150-300",
+      "capacita_residua_garantita_italia": "60-80% secondo il produttore",
+      "nota": "Huawei garantisce l'80% in Germania e il 60% nel resto dell'Unione, Italia inclusa; Fronius assegna all'Italia un tetto di energia più basso del 16% rispetto al gruppo tedesco. Il limite vincolante di BYD è un tetto di energia pari a circa 3.000 cicli equivalenti, non i 6.000 del marketing. La batteria arriva a fine vita per invecchiamento nel tempo, non per esaurimento dei cicli."
+    }
+  },
+
+  "dimensionamento": {
+    "criterio": "Produzione pari all'85% del consumo annuo",
+    "perche": "È il punto in cui la curva ENEA dell'autoconsumo ha raggiunto il 90% del massimo possibile. Oltre, i pannelli in più producono quasi solo energia da vendere a 11,5 centesimi invece che da risparmiare a 31,63.",
+    "taglie_disponibili_kwp": [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6]
+  }
+}
