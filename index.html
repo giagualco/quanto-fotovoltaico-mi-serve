@@ -424,8 +424,10 @@ var NOMEFILE="preventivatore";
 var ULTIMO_R=null, ULTIMO_B=null, ricalcoloInCoda=null;
 
 function ricalcola(){
+  /* accorpa la raffica di eventi di una freccina tenuta premuta: un solo ridisegno.
+     setTimeout e non requestAnimationFrame, che a scheda nascosta non scatta mai. */
   if(ricalcoloInCoda) return;
-  ricalcoloInCoda=requestAnimationFrame(function(){ ricalcoloInCoda=null; disegnaEsito(true); });
+  ricalcoloInCoda=setTimeout(function(){ ricalcoloInCoda=null; disegnaEsito(true); },50);
 }
 
 function disegnaEsito(soloRicalcolo){
@@ -534,7 +536,7 @@ function disegnaEsito(soloRicalcolo){
      ipCampo("auto","Quota di autoconsumo (%)",num(r.quota*100),1,"Non è una costante: la calcolo dal rapporto fra quanto produrresti e quanto consumi, su una curva tarata sui tre punti del simulatore ENEA (utenza da 3.400 kWh: 35,1% con 2,5 kW, 30,3% con 3 kW, 26,7% con 3,5 kW), corretta con la tua risposta sull'uso di giorno. Il GSE misura il 46,1% come media del residenziale 2024, ma è un parco in cui il 44% degli impianti ha già una batteria.")+
      ipCampo("costoKwp","Costo al kWp (€, IVA inclusa)",S.costoKwp,50,"Indagine GSE per IEA-PVPS: 1.530 €/kWp nel 2024, più il rincaro 2026. ENEA indica 2.300, ma è un costo dichiarato al fisco, schiacciato sul massimale di 2.400.")+
      ipCampo("costoBatt","Costo della batteria (€/kWh)",S.costoBatt,50,"Forbice di mercato 600-900 €/kWh installati. Sopra i 1.000 chiedi conto del preventivo.")+
-     ipCampo("degrado","Degrado della batteria (% l'anno)",num(S.degrado*100,1),0.5,"Misura di campo su impianti reali: 2-3 punti di capacità l'anno. Figgener e altri, Nature Energy 2024, ripreso da HTW Berlin.")+
+     ipCampo("degrado","Degrado della batteria (% l'anno)",Math.round(S.degrado*1000)/10,0.5,"Misura di campo su impianti reali: 2-3 punti di capacità l'anno. Figgener e altri, Nature Energy 2024, ripreso da HTW Berlin.")+
      '</div>'+
      '<div class="avviso"><strong>Da dove viene la produzione.</strong> Da PVGIS del Centro comune di ricerca europeo, interrogato città per città: <span class="num">1.282</span> kWh per kWp al Nord, <span class="num">1.370</span> al Centro, <span class="num">1.456</span> al Sud, con tetto a 35° esposto a sud. Un tetto a est o a ovest rende il <span class="num">20%</span> in meno, un pannello verticale da balcone il <span class="num">33%</span> in meno. Puoi rifare il conto per il tuo indirizzo su <a href="https://re.jrc.ec.europa.eu/pvg_tools/it/" target="_blank" rel="noopener">PVGIS</a>.</div></div>';
 
@@ -577,15 +579,18 @@ function disegnaEsito(soloRicalcolo){
   });
   document.getElementById("pdf").addEventListener("click",function(){
     document.getElementById("stampa").innerHTML=costruisciReport(ULTIMO_R,ULTIMO_B);
-    /* il nome proposto dal browser al «salva come PDF» e il titolo del documento:
-       lo cambiamo per la durata della stampa, dentro e — se siamo incorniciati — fuori. */
-    var mio=document.title, padre=null;
-    document.title=NOMEFILE;
-    try{ if(window.parent && window.parent!==window){ padre=window.parent.document.title; window.parent.document.title=NOMEFILE; } }catch(e){}
+    /* il nome proposto dal browser al «salva come PDF» e il titolo del documento.
+       Se la pagina e incorniciata (Streamlit) le cornici sono piu di una e il nome
+       lo decide quella piu esterna: le rinominiamo tutte per la durata della stampa. */
+    var salvati=[], w=window;
+    for(var i=0;i<6;i++){
+      try{ salvati.push({d:w.document, t:w.document.title}); w.document.title=NOMEFILE; }catch(e){}
+      if(w===w.top) break;
+      w=w.parent;
+    }
     window.print();
     setTimeout(function(){
-      document.title=mio;
-      try{ if(padre!==null) window.parent.document.title=padre; }catch(e){}
+      salvati.forEach(function(s){ try{ s.d.title=s.t; }catch(e){} });
     },2000);
   });
   document.getElementById("txt").addEventListener("click",function(){
