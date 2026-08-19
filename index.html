@@ -420,9 +420,18 @@ function etichette(){
   return {orient:o[S.orient],uso:u[S.uso],spazi:S.spazi.map(function(v){return sp[v]}).join(", ")};
 }
 
-function disegnaEsito(){
+var NOMEFILE="preventivatore";
+var ULTIMO_R=null, ULTIMO_B=null, ricalcoloInCoda=null;
+
+function ricalcola(){
+  if(ricalcoloInCoda) return;
+  ricalcoloInCoda=requestAnimationFrame(function(){ ricalcoloInCoda=null; disegnaEsito(true); });
+}
+
+function disegnaEsito(soloRicalcolo){
   finito=true;
   var r=calcola(), b=conteBatteria(r), E=etichette();
+  ULTIMO_R=r; ULTIMO_B=b;
   document.getElementById("wrap").className="wrap largo";
   document.getElementById("contatore").textContent="Riepilogo";
   document.getElementById("barra").style.width="100%";
@@ -516,8 +525,8 @@ function disegnaEsito(){
        eur(r.kwp*PROD[S.zona]*(ORIENT.sud-ORIENT.estovest)*r.quota*S.prezzo)+'</span> all\'anno di risparmio. Si scopre in un minuto con la bussola del telefono, e vale la pena rifare il conto.</p></div>';
   }
 
-  /* --- ipotesi --- */
-  h+='<div class="carta"><p class="occhiello">Le carte scoperte</p><h2>Con che numeri ho calcolato</h2>'+
+  /* --- ipotesi: disegnata una volta sola, non si ridisegna mentre l'utente scrive --- */
+  var hIp='<div class="carta"><p class="occhiello">Le carte scoperte</p><h2>Con che numeri ho calcolato</h2>'+
      '<p class="nota">Sono tutti qui, con la fonte e la data. Se non sei d\'accordo con uno, cambialo: il risultato si rifà da solo. È il motivo per cui questo strumento esiste.</p>'+
      '<div class="griglia-ip">'+
      ipCampo("prezzo","Prezzo dell'energia (€/kWh)",S.prezzo,0.001,"ARERA, cliente tipo vulnerabile in maggior tutela, III trimestre 2026, imposte incluse. Nei primi nove mesi del 2026 è salito del 13,1%.")+
@@ -529,46 +538,62 @@ function disegnaEsito(){
      '</div>'+
      '<div class="avviso"><strong>Da dove viene la produzione.</strong> Da PVGIS del Centro comune di ricerca europeo, interrogato città per città: <span class="num">1.282</span> kWh per kWp al Nord, <span class="num">1.370</span> al Centro, <span class="num">1.456</span> al Sud, con tetto a 35° esposto a sud. Un tetto a est o a ovest rende il <span class="num">20%</span> in meno, un pannello verticale da balcone il <span class="num">33%</span> in meno. Puoi rifare il conto per il tuo indirizzo su <a href="https://re.jrc.ec.europa.eu/pvg_tools/it/" target="_blank" rel="noopener">PVGIS</a>.</div></div>';
 
-  /* --- report per i preventivi --- */
-  h+='<div class="carta"><p class="occhiello">Il passo successivo</p><h2>Portalo agli installatori</h2>'+
+  /* --- report per i preventivi: statico --- */
+  var hSotto='<div class="carta"><p class="occhiello">Il passo successivo</p><h2>Portalo agli installatori</h2>'+
      '<p>Il problema di chiedere tre preventivi è che tornano indietro incompatibili: uno quota i pannelli buoni senza dire la garanzia, un altro include il ponteggio e il terzo no, e la batteria è sempre annegata nel totale. Così non si confrontano.</p>'+
      '<p>Qui sotto scarichi un foglio da consegnare <strong>identico a ognuno</strong>: contiene i tuoi dati, cosa chiedi di quotare, <strong>l\'elenco delle voci che il preventivo deve obbligatoriamente indicare</strong>, sei domande a cui farti rispondere per iscritto e una griglia da riempire per metterli a confronto.</p>'+
      '<div class="navi"><button type="button" class="btn primario" id="pdf">Stampa o salva in PDF</button>'+
      '<button type="button" class="btn piatto" id="txt">Scarica in formato testo</button></div>'+
      '<p class="nota" style="margin-top:.9rem">Il formato testo serve per incollarlo in una email o in un messaggio. Il PDF si ottiene dalla finestra di stampa scegliendo «Salva come PDF» invece della stampante.</p></div>';
 
-  h+='<div class="navi"><button type="button" class="btn piatto" id="rifai">Rifai il calcolo da capo</button>'+
+  hSotto+='<div class="navi"><button type="button" class="btn piatto" id="rifai">Rifai il calcolo da capo</button>'+
      '<button type="button" class="btn piatto" id="modifica">Torna all\'ultima domanda</button></div>';
 
-  h+='<footer>'+
+  hSotto+='<footer>'+
      '<p><strong>Cosa non c\'è in questi conti.</strong> L\'impianto è progettato per 25-30 anni, l\'inverter è garantito 10: una sostituzione nel mezzo è probabile e qui non è conteggiata. Non ci sono la manutenzione ordinaria, l\'inflazione, né l\'aumento futuro del prezzo dell\'energia.</p>'+
      '<p><strong>Una stima, non un preventivo.</strong> Serve a capire l\'ordine di grandezza e a farti fare le domande giuste a chi il preventivo te lo scrive. Il dimensionamento vero lo fa un tecnico che guarda il tuo tetto, i tuoi consumi orari e il tuo quadro elettrico.</p>'+
      '<p><strong>La detrazione scende.</strong> Chi spende nel 2026 detrae il 50% sull\'abitazione principale e il 36% sugli altri immobili. Dal 1° gennaio 2027 si passa a 36% e 30%. Su un impianto da 10.000 euro sono 1.400 euro di differenza.</p>'+
      '</footer>';
 
-  document.getElementById("palco").innerHTML=h;
+  if(soloRicalcolo){
+    document.getElementById("esito-sopra").innerHTML=h;
+    var ia=document.getElementById("ip-auto");
+    if(ia && S.autoManuale===null && document.activeElement!==ia) ia.value=num(r.quota*100);
+    return;
+  }
+
+  document.getElementById("palco").innerHTML='<div id="esito-sopra">'+h+'</div>'+hIp+hSotto;
 
   [["prezzo",1],["rid",1],["costoKwp",1],["costoBatt",1]].forEach(function(c){
     document.getElementById("ip-"+c[0]).addEventListener("input",function(e){
-      S[c[0]]=parseFloat(e.target.value)||S[c[0]]; disegnaEsito();
+      S[c[0]]=parseFloat(e.target.value)||S[c[0]]; ricalcola();
     });
   });
   document.getElementById("ip-degrado").addEventListener("input",function(e){
-    S.degrado=(parseFloat(e.target.value)||0)/100; disegnaEsito();
+    S.degrado=(parseFloat(e.target.value)||0)/100; ricalcola();
   });
   document.getElementById("ip-auto").addEventListener("input",function(e){
-    var v=parseFloat(e.target.value); if(!isNaN(v)&&v>0&&v<=100){S.autoManuale=v/100; disegnaEsito();}
+    var v=parseFloat(e.target.value); if(!isNaN(v)&&v>0&&v<=100){S.autoManuale=v/100; ricalcola();}
   });
   document.getElementById("pdf").addEventListener("click",function(){
-    document.getElementById("stampa").innerHTML=costruisciReport(r,b);
+    document.getElementById("stampa").innerHTML=costruisciReport(ULTIMO_R,ULTIMO_B);
+    /* il nome proposto dal browser al «salva come PDF» e il titolo del documento:
+       lo cambiamo per la durata della stampa, dentro e — se siamo incorniciati — fuori. */
+    var mio=document.title, padre=null;
+    document.title=NOMEFILE;
+    try{ if(window.parent && window.parent!==window){ padre=window.parent.document.title; window.parent.document.title=NOMEFILE; } }catch(e){}
     window.print();
+    setTimeout(function(){
+      document.title=mio;
+      try{ if(padre!==null) window.parent.document.title=padre; }catch(e){}
+    },2000);
   });
   document.getElementById("txt").addEventListener("click",function(){
-    var testo=reportTesto(r,b);
+    var testo=reportTesto(ULTIMO_R,ULTIMO_B);
     var blob=new Blob([testo],{type:"text/plain;charset=utf-8"});
     var a=document.createElement("a");
     a.href=URL.createObjectURL(blob);
-    a.download="richiesta-preventivo-fotovoltaico.txt";
+    a.download=NOMEFILE+".txt";
     document.body.appendChild(a); a.click();
     setTimeout(function(){URL.revokeObjectURL(a.href); a.remove();},1000);
   });
@@ -696,7 +721,7 @@ function reportTesto(r,b){
 
 function ipCampo(id,lab,val,step,fonte){
   return '<div class="ip"><label for="ip-'+id+'">'+lab+'</label>'+
-         '<input type="number" id="ip-'+id+'" value="'+val+'" step="'+step+'">'+
+         '<input type="number" id="ip-'+id+'" value="'+val+'" step="'+step+'" min="0" inputmode="decimal" autocomplete="off">'+
          '<span class="fonte">'+fonte+'</span></div>';
 }
 
