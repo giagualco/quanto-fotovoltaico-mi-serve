@@ -1,7 +1,8 @@
 # Quanto fotovoltaico mi serve
 
 Un calcolatore per capire che impianto fotovoltaico ha senso a casa propria, in Italia.
-Otto domande, nessuna email da lasciare, nessun contatto girato a nessuno.
+Nove domande — undici se c'è un'auto elettrica — nessuna email da lasciare, nessun contatto
+girato a nessuno.
 
 **Provalo qui:** [pagina del calcolatore](https://giagualco.github.io/quanto-fotovoltaico-mi-serve/)
 
@@ -38,6 +39,13 @@ tutte modificabili, e la differenza si vede da sola.
 - **Calcola la batteria a parte**, non annegata nel totale dell'impianto: quanto costa in più,
   quanto rende in più, e se si ripaga prima che scada la garanzia tenendo conto che perde
   2-3 punti di capacità l'anno.
+- **Conta l'auto elettrica a parte**, non sommata dentro la media: chiede quanti chilometri
+  fa e soprattutto **quando la attacchi**, perché un'auto in carica di giorno è la batteria
+  più grande e più economica che si possa avere, e di notte il fotovoltaico non c'entra
+  niente. Se la ricarichi già a casa, il suo consumo viene **scorporato dalla bolletta**:
+  la curva ENEA è tarata su utenze domestiche, e una bolletta con dentro un'auto domestica
+  non è. Dice anche quanto costano davvero 100 km col proprio sole, con la rete di casa e
+  alla colonnina pubblica.
 - **Mostra cosa cambia a fare l'impianto più grande**, che è la domanda che farà l'installatore.
 - **Genera una richiesta di preventivo** da consegnare identica a ogni installatore, con
   l'elenco delle voci che il preventivo deve indicare, sei domande a cui farsi rispondere
@@ -64,6 +72,17 @@ Tutte le costanti, con fonte e data, stanno in [`parametri.json`](parametri.json
   LG, Pylontech e FIMER, letti uno per uno.
 - **Norme** — Testo Integrato Connessioni Attive (Allegato A alla delibera ARG/elt 99/08),
   CEI 0-21:2025-10, D.Lgs. 199/2021, delibere ARERA 78/2025 e 213/2025, legge 199/2025.
+- **Percorrenze delle auto** — [ISTAT, *Le percorrenze dei veicoli stradali circolanti*, anno
+  2021](https://www.istat.it/wp-content/uploads/2025/06/Le-percorrenze-dei-veicoli-stradali-circolanti.pdf),
+  pubblicato in giugno 2025: 10.231 km l'anno per l'insieme delle autovetture, **13.581 per le
+  elettriche**, che sono la flotta più giovane e la più usata.
+- **Consumo delle auto elettriche** — [ADAC Ecotest](https://www.adac.de/rund-ums-fahrzeug/elektromobilitaet/elektroauto/stromverbrauch-elektroautos-adac-test/),
+  oltre cento modelli misurati: da 13,4 a 29,7 kWh/100 km **perdite di ricarica comprese**.
+  Le perdite: [6-10% alla wallbox, 13-24% alla presa di casa](https://www.adac.de/rund-ums-fahrzeug/elektromobilitaet/laden/ladeverluste-elektroauto-studie/),
+  con un massimo misurato del 24,2%.
+- **Ricarica pubblica** — [listino Enel X Way](https://www.enelxway.com/content/dam/enelxmobility/italia/documenti/tariffe-abbonamenti/piani-di-ricarica-enel-x-way.pdf),
+  tariffe Pay Per Use senza abbonamento, IVA inclusa: 0,69 €/kWh in corrente alternata,
+  0,89 in continua fino a 150 kW, 0,99 oltre.
 
 ## Un limite da conoscere
 
@@ -75,6 +94,16 @@ del simulatore ENEA e li riproduce a un decimo di punto percentuale, ma resta un
 Per questo l'autoconsumo è un parametro **modificabile dall'utente** e dichiarato come
 ipotesi. Il «30-40% senza accumulo» che circola ovunque, tra l'altro, viene da uno studio
 su smart meter tedeschi (Klingler & Schuhmacher, *Energy Efficiency* 2018), non da dati italiani.
+
+Vale lo stesso per l'auto: **nessuno pubblica il profilo orario della ricarica domestica
+italiana su campione statistico.** La quota di ricarica che cade nelle ore di sole — 80% per
+chi dice di attaccarla di giorno, 40% un po' e un po', 5% di notte — è un'ipotesi che
+discende dalla risposta, è dichiarata come tale nella scheda delle carte scoperte ed è
+modificabile. Non è una misura.
+
+Sulla wallbox il calcolatore **non conteggia nessuna detrazione**: quella dedicata alle
+infrastrutture di ricarica (art. 16-ter del DL 63/2013) copriva le spese fino al 31 dicembre
+2021 e non è stata rinnovata.
 
 ## Com'è fatto
 
@@ -95,7 +124,10 @@ Le altre reggono più a lungo. Da rivedere:
 - **a ogni trimestre** — il prezzo dell'energia;
 - **a inizio anno** — aliquote delle detrazioni (dal 2027 scendono al 36% e 30%) e prezzi
   minimi garantiti ARERA;
-- **quando il GSE pubblica il consuntivo** — il prezzo zonale medio, oggi fermo al 2025.
+- **quando il GSE pubblica il consuntivo** — il prezzo zonale medio, oggi fermo al 2025;
+- **quando cambia il listino** — il prezzo della colonnina pubblica, che è un prezzo
+  commerciale e si muove senza preavviso;
+- **quando ISTAT aggiorna l'anno di riferimento** — le percorrenze, oggi ferme al 2021.
 
 ### Streamlit
 

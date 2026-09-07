@@ -1,6 +1,6 @@
 {
   "_nota": "Fonte di verità documentale delle costanti usate dal calcolatore. I valori sono replicati dentro index.html, che deve restare un file unico e funzionante anche offline: quando si aggiorna un numero qui, va aggiornato anche là. Ogni voce porta la fonte e la data.",
-  "aggiornato": "2026-08-14",
+  "aggiornato": "2026-09-07",
 
   "prezzo_energia_eur_kwh": {
     "valore": 0.3163,
@@ -112,9 +112,81 @@
     }
   },
 
+  "auto_elettrica": {
+    "_nota": "Aggiunta il 7 settembre 2026. L'auto entra nel calcolo come carico a parte, non sommata dentro la curva ENEA: quella è tarata su utenze domestiche senza auto. Se l'utente la ricarica già a casa, il consumo dell'auto viene SCORPORATO dalla bolletta dichiarata e ricomposto a parte.",
+
+    "percorrenza_media_annua_km": {
+      "autovetture_tutte": 10231,
+      "veicoli_elettrici": 13581,
+      "valore_usato_come_default": 13581,
+      "fonte": "ISTAT, Le percorrenze dei veicoli stradali circolanti, anno 2021, pubblicato in giugno 2025 (elaborazione su archivi ACI). Elettriche: 117 mila veicoli, 1.593 milioni di veicoli-chilometro",
+      "url": "https://www.istat.it/wp-content/uploads/2025/06/Le-percorrenze-dei-veicoli-stradali-circolanti.pdf",
+      "nota": "Le elettriche percorrono più chilometri della media del parco: è la flotta più giovane. Va riverificato quando ISTAT aggiorna l'anno di riferimento, oggi fermo al 2021."
+    },
+
+    "consumo_kwh_100km": {
+      "valore": 20,
+      "forbice_misurata": [13.4, 29.7],
+      "fonte": "ADAC Ecotest, oltre cento modelli, pagina aggiornata al 21 luglio 2026. Il pi\u00f9 efficiente è la Mercedes CLA 250+ con 13,4; il peggiore 29,7",
+      "url": "https://www.adac.de/rund-ums-fahrzeug/elektromobilitaet/elektroauto/stromverbrauch-elektroautos-adac-test/",
+      "comprende_perdite_di_ricarica": true,
+      "condizioni_di_misura": "Ricarica in corrente alternata a wallbox da 22 kW",
+      "nota": "Il valore di default sta in mezzo alla forbice: è un'ipotesi dichiarata e modificabile dall'utente, non una misura. A casa, con wallbox da 3,7-11 kW, le perdite sono più alte di quelle del test."
+    },
+
+    "perdite_di_ricarica": {
+      "wallbox": "6-10%",
+      "presa_domestica": "13-24%, massimo misurato 24,2% (Mercedes CLA EQ)",
+      "fonte": "ADAC, test sulle perdite di ricarica",
+      "url": "https://www.adac.de/rund-ums-fahrzeug/elektromobilitaet/laden/ladeverluste-elektroauto-studie/",
+      "uso_nel_calcolatore": "Non moltiplica niente: le perdite sono già dentro il consumo ADAC. Serve come avvertenza sulla presa domestica."
+    },
+
+    "prezzo_colonnina_pubblica_eur_kwh": {
+      "AC": 0.69,
+      "DC_fino_150_kw": 0.89,
+      "HPC_oltre_150_kw": 0.99,
+      "valore_usato_come_default": 0.69,
+      "fonte": "Enel X Way, Tariffe Consumatore Finale per la ricarica su suolo pubblico con App Enel X Way, tariffe Pay Per Use senza abbonamento, IVA inclusa",
+      "url": "https://www.enelxway.com/content/dam/enelxmobility/italia/documenti/tariffe-abbonamenti/piani-di-ricarica-enel-x-way.pdf",
+      "nota": "Con abbonamento o con altri operatori si scende a 0,45-0,50. È un listino: cambia senza preavviso e va riverificato."
+    },
+
+    "quota_ricarica_in_ore_di_sole": {
+      "di_giorno": 0.80,
+      "un_po_e_un_po": 0.40,
+      "di_notte": 0.05,
+      "natura_del_dato": "IPOTESI, non misura",
+      "avvertenza": "Nessuna fonte italiana pubblica il profilo orario della ricarica domestica su campione statistico. I tre valori discendono dalla risposta dell'utente, sono dichiarati come ipotesi nella scheda 'Con che numeri ho calcolato' e sono modificabili, esattamente come la quota di autoconsumo."
+    },
+
+    "modello": {
+      "regola": "L'auto può autoconsumare solo l'energia che avanza dopo la casa: autoconsumo_auto = min(consumo_auto * quota_sole, produzione - autoconsumo_casa)",
+      "dimensionamento": "obiettivo_kwp = (consumo_casa * 0,85 + consumo_auto_in_ore_di_sole) / producibilita. I pannelli che servono all'auto si sommano per intero e non all'85%, perché quell'energia non finisce in rete: la assorbe l'auto mentre il sole è alto.",
+      "batteria": "Il guadagno dell'accumulo si calcola sul consumo di CASA, non sul totale: una batteria domestica copre la sera della casa, non ricarica un'auto."
+    },
+
+    "wallbox": {
+      "costo_installata_eur": 900,
+      "forbice": "500-1.500 EUR secondo potenza, marca e lunghezza della linea",
+      "natura_del_dato": "Forbice di mercato, non entra in nessun conto di rientro: serve a ricordare di farla quotare a parte",
+      "detrazione": {
+        "conteggiata": false,
+        "motivo": "La detrazione dedicata alle infrastrutture di ricarica (art. 16-ter del DL 63/2013) valeva per le spese sostenute dal 1 marzo 2019 al 31 dicembre 2021 e non è stata rinnovata. Oggi la wallbox può rientrare nella detrazione solo dentro un intervento di ristrutturazione edilizia agevolato.",
+        "da_riverificare": "Il perimetro esatto per le spese 2026 va confermato sui notebook normativi prima di usarlo in un video o in un testo. Nel calcolatore non è conteggiata alcuna detrazione sulla wallbox."
+      },
+      "connessione": {
+        "limite_monofase_kw": 6,
+        "fonte": "CEI 0-21: la connessione monofase è ammessa fino a 6 kW al punto di connessione; il distributore può concedere fino a 10 kW a propria discrezione",
+        "avvertenza_contatore": "Una wallbox da 3,7 kW non sta in un contatore da 3 kW: serve alzare la potenza impegnata"
+      }
+    }
+  },
+
   "dimensionamento": {
-    "criterio": "Produzione pari all'85% del consumo annuo",
-    "perche": "È il punto in cui la curva ENEA dell'autoconsumo ha raggiunto il 90% del massimo possibile. Oltre, i pannelli in più producono quasi solo energia da vendere a 11,5 centesimi invece che da risparmiare a 31,63.",
-    "taglie_disponibili_kwp": [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6]
+    "criterio": "Produzione pari all'85% del consumo annuo, più per intero l'energia che un'auto elettrica assorbe nelle ore di sole",
+    "perche": "È il punto in cui la curva ENEA dell'autoconsumo ha raggiunto il 90% del massimo possibile. Oltre, i pannelli in più producono quasi solo energia da vendere a 11,5 centesimi invece che da risparmiare a 31,63. L'auto ricaricata di giorno è l'eccezione: quei kWh non finiscono in rete.",
+    "taglie_disponibili_kwp": [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10],
+    "nota_taglie": "Le taglie da 7 a 10 kWp sono state aggiunte il 07/09/2026: con un'auto elettrica ricaricata a casa il fabbisogno esce dalla scala domestica."
   }
 }

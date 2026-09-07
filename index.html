@@ -64,6 +64,7 @@ h1{font-weight:700;font-size:clamp(1.6rem,1.2rem + 1.8vw,2.4rem);line-height:1.1
 .unita{display:flex;border:1px solid var(--linea);border-radius:.55rem;overflow:hidden;flex:none}
 .unita button{font-family:var(--font);font-size:.9rem;font-weight:500;color:var(--corpo);background:var(--ardesia);border:0;padding:0 .9rem;cursor:pointer;white-space:nowrap}
 .unita button[aria-pressed=true]{background:var(--giallo);color:var(--notte);font-weight:700}
+.unita .etichetta{display:flex;align-items:center;padding:0 .9rem;font-size:.9rem;font-weight:500;color:var(--corpo);background:var(--ardesia);white-space:nowrap}
 
 .navi{display:flex;gap:.75rem;align-items:center;margin-top:1.75rem;flex-wrap:wrap}
 .btn{
@@ -168,6 +169,22 @@ var CANALE="https://www.youtube.com/@gianlucagualcoenergia?sub_confirmation=1";
 var PROD={Nord:1282,Centro:1370,Sud:1456};
 var ORIENT={sud:1.00,sudest:.95,estovest:.80,piano:.85,nonso:.92};
 var BALC=.67, KIT_KW=.8, KIT_COSTO=800, GARANZIA=10, SOGLIA_MARGINE=12;
+/* ---------- auto elettrica ----------
+   Percorrenza: ISTAT, "Le percorrenze dei veicoli stradali circolanti", anno 2021,
+   pubblicato in giugno 2025. Le autovetture percorrono 10.231 km l'anno di media,
+   ma le ELETTRICHE ne percorrono 13.581: sono la flotta piu' giovane e la piu' usata. */
+var AUTO_KM=13581;
+/* Consumo: ADAC Ecotest, oltre cento modelli, pagina aggiornata al 21 luglio 2026.
+   Da 13,4 a 29,7 kWh/100 km PERDITE DI RICARICA COMPRESE, misurate a wallbox da 22 kW.
+   Il valore di partenza sta in mezzo alla forbice: e' un'ipotesi, ed e' modificabile. */
+var AUTO_CONS=20;
+/* Quota della ricarica che cade nelle ore di sole. Non e' un dato misurato: nessuno
+   pubblica il profilo orario della ricarica domestica italiana su campione statistico.
+   E' l'ipotesi che discende dalla risposta, dichiarata e modificabile come le altre. */
+var SOLE={giorno:.80,misto:.40,notte:.05};
+/* Colonnina pubblica: listino ufficiale Enel X Way, tariffe Pay Per Use senza
+   abbonamento, IVA inclusa. AC 0,69 · DC fino a 150 kW 0,89 · HPC oltre 150 kW 0,99. */
+var COL_AC=.69, COL_DC=.89, COL_HPC=.99;
 /* Moltiplicatori sul profilo di consumo. La base viene dalla curva ENEA qui sotto. */
 var USO={casa:1.30,programmo:1.10,via:.80};
 /* Guadagno di autoconsumo dato dalla batteria, in punti percentuali sulla produzione.
@@ -198,7 +215,9 @@ function autoconsumata(prod,cons,uso){
 
 var S={iscritto:null,spazi:[],consumo:90,unita:"eur",zona:"Nord",orient:"sudest",
        uso:"programmo",casa:"prima",batteria:null,
-       prezzo:.3163,rid:.115,costoKwp:1800,costoBatt:800,degrado:.025,autoManuale:null};
+       auto:null,autoKm:AUTO_KM,quando:"giorno",
+       prezzo:.3163,rid:.115,costoKwp:1800,costoBatt:800,degrado:.025,autoManuale:null,
+       consumo100:AUTO_CONS,colonnina:COL_AC,costoWall:900,soleManuale:null};
 
 /* ---------- formattazione italiana ---------- */
 function num(n,d){
@@ -253,6 +272,25 @@ var PASSI=[
            {v:"programmo",t:"No, ma posso programmare gli elettrodomestici",s:"Lavatrice, lavastoviglie o scaldabagno che partono nelle ore di sole"},
            {v:"via",t:"No, e non programmo niente",s:"Casa vuota dalla mattina alla sera"}]},
 
+ {id:"auto",titolo:"C'è un'auto elettrica?",
+  aiuto:"Un'auto elettrica consuma <strong>quanto una casa</strong>. Se c'è, o se ci stai pensando, l'impianto che ha senso non è più lo stesso.",
+  tipo:"singola",campo:"auto",saltaSe:function(){return soloBalcone()},
+  opzioni:[{v:"casa",t:"Sì, e la ricarico a casa",s:"Allora nella bolletta che mi hai detto c'è già dentro: la scorporo e la conto a parte"},
+           {v:"fuori",t:"Sì, ma la ricarico quasi sempre fuori",s:"Al lavoro, alle colonnine, in giro"},
+           {v:"pensando",t:"Non ancora, ma ci sto pensando",s:"La aggiungo ai consumi e ti dico di quanto cambia l'impianto"},
+           {v:"no",t:"No, e non è in programma",s:""}]},
+
+ {id:"autoKm",titolo:"Quanti chilometri fa in un anno?",
+  aiuto:"In Italia un'auto elettrica ne fa <strong>13.581</strong>, più della media di tutte le altre, che si ferma a 10.231. Sono i dati ISTAT sul parco circolante: se il tuo numero è diverso, scrivilo.",
+  tipo:"numero",campo:"autoKm",unita:"km all'anno",saltaSe:function(){return !haAuto()}},
+
+ {id:"quando",titolo:"Quando la attacchi?",
+  aiuto:"È la domanda che decide tutto. Il sole produce di giorno: <strong>un'auto attaccata di giorno è la batteria più grande e più economica che potrai mai avere</strong>. Di notte il fotovoltaico non c'entra niente.",
+  tipo:"singola",campo:"quando",saltaSe:function(){return !autoACasa()},
+  opzioni:[{v:"giorno",t:"Di giorno, quando c'è il sole",s:"Lavoro da casa, o la lascio attaccata mentre esco in altro modo, o nel fine settimana"},
+           {v:"misto",t:"Un po' di giorno e un po' di notte",s:"Dipende dalla settimana"},
+           {v:"notte",t:"Di notte, quando rientro",s:"La attacco la sera e la stacco la mattina"}]},
+
  {id:"casa",titolo:"Che casa è?",
   aiuto:"Decide l'aliquota della detrazione: nel 2026 è il 50% sull'abitazione principale e il 36% sul resto.",
   tipo:"singola",campo:"casa",
@@ -268,6 +306,10 @@ var PASSI=[
 
 function haTetto(){return S.spazi.indexOf("tetto")>=0||S.spazi.indexOf("condominio")>=0}
 function soloBalcone(){return S.spazi.length>0&&!haTetto()}
+function haAuto(){return !!S.auto&&S.auto!=="no"}
+function autoACasa(){return S.auto==="casa"||S.auto==="pensando"}
+function consumoAuto(){return haAuto()? Math.max(0,S.autoKm||0)*S.consumo100/100 : 0}
+function quotaSole(){return S.soleManuale!==null? S.soleManuale : SOLE[S.quando]}
 function attivi(){return PASSI.filter(function(p){return !(p.saltaSe&&p.saltaSe())})}
 
 var idx=0, finito=false;
@@ -276,56 +318,77 @@ var idx=0, finito=false;
 function consumoKwh(){
   return Math.max(300, S.unita==="eur" ? (S.consumo*12)/S.prezzo : S.consumo);
 }
+/* La bolletta di chi ricarica l'auto a casa non e' una bolletta domestica: dentro c'e'
+   un consumo che la curva ENEA — tarata su utenze senza auto — non sa trattare. Qui
+   l'auto viene scorporata e rimessa nel conto a parte, con le sue regole. */
+function consumoCasa(){
+  var tot=consumoKwh();
+  return S.auto==="casa" ? Math.max(300,tot-consumoAuto()) : tot;
+}
 function costoPerKwp(kwp){
   var base = kwp<=3?1800 : kwp>=6?1500 : Math.round(1800+(kwp-3)*(1500-1800)/3);
   return base*(S.costoKwp/1800);
 }
 /* Beneficio annuo di una data taglia, a parità di tutto il resto. */
-function scenario(kwp,resa,cons,balc){
+function scenario(kwp,resa,cons,sole,balc){
   var prod=kwp*resa;
-  var au = S.autoManuale!==null ? Math.min(prod*S.autoManuale,cons) : autoconsumata(prod,cons,S.uso);
+  var auC = S.autoManuale!==null ? Math.min(prod*S.autoManuale,cons) : autoconsumata(prod,cons,S.uso);
+  /* L'auto puo' prendersi solo quello che avanza dopo la casa: non si inventa energia
+     che il tetto non ha prodotto. E ne prende la parte che riesce a caricare mentre
+     c'e' il sole — il resto lo compra dalla rete come prima. */
+  var auA=Math.min(sole,Math.max(0,prod-auC));
+  var au=auC+auA;
   var im=Math.max(0,prod-au);
   var risp=au*S.prezzo, vend=balc?0:im*S.rid;
   var costo=balc?KIT_COSTO:kwp*costoPerKwp(kwp);
-  return {kwp:kwp,prod:prod,quota:prod>0?au/prod:0,au:au,im:im,
+  return {kwp:kwp,prod:prod,quota:prod>0?au/prod:0,au:au,auC:auC,auA:auA,im:im,
           risp:risp,vend:vend,ben:risp+vend,costo:costo};
 }
 
-var TAGLIE=[1.5,2,2.5,3,3.5,4,4.5,5,6];
+var TAGLIE=[1.5,2,2.5,3,3.5,4,4.5,5,6,7,8,9,10];
 
 function calcola(){
-  var cons=consumoKwh(), tetto=haTetto(), balc=soloBalcone();
+  var consCasa=consumoCasa(), tetto=haTetto(), balc=soloBalcone();
+  var consAuto=consumoAuto(), aCasa=autoACasa()?consAuto:0, sole=aCasa*quotaSole();
   var resa = tetto ? PROD[S.zona]*ORIENT[S.orient] : PROD[S.zona]*BALC;
   var scelto, oltre=null;
 
   if(balc){
-    scelto=scenario(KIT_KW,resa,cons,true);
+    scelto=scenario(KIT_KW,resa,consCasa,0,true);
   }else{
     /* Taglia obiettivo: produzione pari all'85% del consumo annuo. Non è una regola
        del pollice — è il punto in cui la curva ENEA ha raggiunto il 90% del massimo
        autoconsumo possibile. Da lì in poi i pannelli in più servono solo a vendere
-       a 11,5 c€, cioè a un terzo del valore di quelli che ti risparmiano la bolletta. */
-    var obiettivo=cons*RAPPORTO_OTTIMO/resa;
+       a 11,5 c€, cioè a un terzo del valore di quelli che ti risparmiano la bolletta.
+       L'auto ricaricata di giorno fa eccezione, e per questo entra a parte: quei kWh
+       non finiscono in rete, li mangia lei mentre il sole è alto. Quindi i pannelli
+       che servono a lei si sommano per intero, non all'85%. */
+    var obiettivo=(consCasa*RAPPORTO_OTTIMO+sole)/resa;
     var kwp=TAGLIE.reduce(function(a,b){return Math.abs(b-obiettivo)<Math.abs(a-obiettivo)?b:a});
-    scelto=scenario(kwp,resa,cons,false);
+    scelto=scenario(kwp,resa,consCasa,sole,false);
     var i=TAGLIE.indexOf(kwp);
     if(i<TAGLIE.length-1){
-      var su=scenario(TAGLIE[i+1],resa,cons,false);
+      var su=scenario(TAGLIE[i+1],resa,consCasa,sole,false);
       var dC=su.costo-scelto.costo, dB=su.ben-scelto.ben;
       oltre={kwp:su.kwp,dC:dC,dB:dB,anni:dB>0?dC/dB:Infinity,
              quotaVenduta:su.prod>scelto.prod?(su.im-scelto.im)/(su.prod-scelto.prod):1};
     }
   }
   var aliq=S.casa==="prima"?.50:.36;
-  return {balc:balc,tetto:tetto,resa:resa,cons:cons,aliq:aliq,oltre:oltre,
-    kwp:scelto.kwp,prod:scelto.prod,quota:scelto.quota,au:scelto.au,im:scelto.im,
+  return {balc:balc,tetto:tetto,resa:resa,aliq:aliq,oltre:oltre,
+    cons:consCasa+aCasa,consCasa:consCasa,consAuto:consAuto,aCasa:aCasa,sole:sole,
+    kwp:scelto.kwp,prod:scelto.prod,quota:scelto.quota,au:scelto.au,
+    auC:scelto.auC,auA:scelto.auA,im:scelto.im,
     risp:scelto.risp,vend:scelto.vend,ben:scelto.ben,costo:scelto.costo,
     pbL:scelto.costo/scelto.ben,pbN:scelto.costo*(1-aliq)/scelto.ben};
 }
 function conteBatteria(r){
   if(r.balc||S.batteria!=="si") return null;
   var kwh=Math.max(5,Math.round(r.kwp*1.6));
-  var q=Math.min(.92,r.quota+guadagnoBatteria(kwh,r.cons));
+  /* Il guadagno si calcola sul consumo DI CASA: una batteria domestica da 8-10 kWh
+     copre la sera della casa, non ricarica un'auto che di kWh ne chiede tre volte
+     tanti. Contare l'auto qui la farebbe sembrare molto meglio di quello che è. */
+  var q=Math.min(.92,r.quota+guadagnoBatteria(kwh,r.consCasa));
   var au2=Math.min(r.prod*q,r.cons);
   var ben2=au2*S.prezzo+Math.max(0,r.prod-au2)*S.rid;
   var dC=kwh*S.costoBatt, dB=ben2-r.ben;
@@ -345,7 +408,11 @@ function disegnaPasso(){
   document.getElementById("barra").style.width=(idx/lista.length*100)+"%";
 
   var h='<div class="domanda"><h1>'+p.titolo+'</h1><p class="aiuto">'+p.aiuto+'</p>';
-  if(p.tipo==="numero"){
+  if(p.tipo==="numero"&&p.id!=="consumo"){
+    h+='<div class="numerico"><input type="number" id="in-num" min="0" step="1" value="'+S[p.campo]+'" aria-label="'+p.unita+'">'+
+       '<div class="unita"><span class="etichetta">'+p.unita+'</span></div></div>'+
+       '<p class="nota" id="conv"></p>';
+  }else if(p.tipo==="numero"){
     h+='<div class="numerico"><input type="number" id="in-consumo" min="1" step="1" value="'+S.consumo+'" aria-label="importo">'+
        '<div class="unita" role="group" aria-label="unità"><button type="button" id="u-eur" aria-pressed="'+(S.unita==="eur")+'">€/mese</button>'+
        '<button type="button" id="u-kwh" aria-pressed="'+(S.unita==="kwh")+'">kWh/anno</button></div></div>'+
@@ -366,7 +433,18 @@ function disegnaPasso(){
   h+='</div></div>';
   document.getElementById("palco").innerHTML=h;
 
-  if(p.tipo==="numero"){
+  if(p.tipo==="numero"&&p.id!=="consumo"){
+    var inpN=document.getElementById("in-num");
+    var convN=function(){
+      S[p.campo]=parseFloat(inpN.value)||0;
+      document.getElementById("conv").textContent = p.id==="autoKm"
+        ? "Fanno circa "+num(Math.round(consumoAuto()))+" kWh l'anno di corrente: "+
+          eur(consumoAuto()*S.prezzo)+" comprandoli dalla rete di casa, "+
+          eur(consumoAuto()*S.colonnina)+" alla colonnina pubblica."
+        : "";
+    };
+    inpN.addEventListener("input",convN); convN(); inpN.focus(); inpN.select();
+  }else if(p.tipo==="numero"){
     var inp=document.getElementById("in-consumo");
     var conv=function(){
       S.consumo=parseFloat(inp.value)||0;
@@ -409,6 +487,10 @@ function disegnaPasso(){
   if(ind) ind.addEventListener("click",function(){ idx--; disegnaPasso(); });
   var av2=document.getElementById("avanti");
   if(av2&&p.tipo==="numero") av2.addEventListener("click",function(){ idx++; disegnaPasso(); });
+  if(p.tipo==="numero"){
+    var campo=document.getElementById(p.id==="consumo"?"in-consumo":"in-num");
+    if(campo) campo.addEventListener("keydown",function(e){ if(e.key==="Enter"){ idx++; disegnaPasso(); } });
+  }
   window.scrollTo(0,0);
 }
 
@@ -417,7 +499,10 @@ function etichette(){
   var o={sud:"a sud",sudest:"a sud-est o sud-ovest",estovest:"a est o a ovest",piano:"piano",nonso:"orientamento ignoto"};
   var u={casa:"c'è quasi sempre qualcuno",programmo:"elettrodomestici programmabili",via:"casa vuota di giorno"};
   var sp={tetto:"tetto di proprietà",condominio:"tetto condominiale",balcone:"balcone"};
-  return {orient:o[S.orient],uso:u[S.uso],spazi:S.spazi.map(function(v){return sp[v]}).join(", ")};
+  var a={casa:"sì, ricaricata a casa",fuori:"sì, ricaricata fuori casa",pensando:"non ancora, in valutazione",no:"no"};
+  var q={giorno:"di giorno, con il sole",misto:"un po' di giorno e un po' di notte",notte:"di notte"};
+  return {orient:o[S.orient],uso:u[S.uso],auto:a[S.auto]||"no",quando:q[S.quando],
+          spazi:S.spazi.map(function(v){return sp[v]}).join(", ")};
 }
 
 var NOMEFILE="preventivatore";
@@ -449,18 +534,23 @@ function disegnaEsito(soloRicalcolo){
   /* --- tabella riepilogativa --- */
   h+='<div class="carta"><p class="occhiello">Il riepilogo</p><h2>Ecco il conto, riga per riga</h2><div class="scroll"><table>'+
      '<tr class="sez"><td colspan="2">Quello che mi hai detto</td></tr>'+
-     '<tr><td>Consumo di casa</td><td class="val">'+num(Math.round(r.cons))+' kWh l\'anno</td></tr>'+
-     '<tr><td>Spesa attuale per la luce</td><td class="val">'+eur(r.cons*S.prezzo)+' l\'anno</td></tr>'+
+     '<tr><td>Consumo di casa</td><td class="val">'+num(Math.round(r.consCasa))+' kWh l\'anno</td></tr>'+
+     (haAuto()?'<tr><td>Consumo dell\'auto'+(r.aCasa?"":", ricaricata fuori")+'</td><td class="val">'+num(Math.round(r.consAuto))+' kWh l\'anno</td></tr>':'')+
+     (r.aCasa?'<tr><td>'+(S.auto==="pensando"?"Totale, quando avrai l'auto":"Totale sul tuo contatore")+'</td><td class="val">'+num(Math.round(r.cons))+' kWh l\'anno</td></tr>':'')+
+     '<tr><td>Spesa attuale per la luce</td><td class="val">'+eur(consumoKwh()*S.prezzo)+' l\'anno</td></tr>'+
      '<tr><td>Dove abiti</td><td class="val">'+S.zona+'</td></tr>'+
      '<tr><td>Spazio disponibile</td><td class="val">'+esc(E.spazi)+'</td></tr>'+
      (r.tetto?'<tr><td>Orientamento del tetto</td><td class="val">'+E.orient+'</td></tr>':'')+
      '<tr><td>Uso della corrente di giorno</td><td class="val">'+E.uso+'</td></tr>'+
+     (haAuto()?'<tr><td>Auto elettrica</td><td class="val">'+E.auto+'</td></tr>':'')+
+     (r.aCasa?'<tr><td>Quando la ricarichi</td><td class="val">'+E.quando+'</td></tr>':'')+
      '<tr><td>Tipo di immobile</td><td class="val">'+(S.casa==="prima"?"abitazione principale":"altro immobile")+'</td></tr>'+
 
      '<tr class="sez"><td colspan="2">Quanto produce e quanto ne usi</td></tr>'+
      '<tr><td>Produzione stimata</td><td class="val">'+num(Math.round(r.prod))+' kWh l\'anno</td></tr>'+
      '<tr><td>Quota che consumi sul posto</td><td class="val">'+num(r.quota*100)+'%</td></tr>'+
      '<tr><td>Energia che usi davvero</td><td class="val">'+num(Math.round(r.au))+' kWh</td></tr>'+
+     (r.auA>0?'<tr><td>&nbsp;&nbsp;di cui finita nell\'auto</td><td class="val">'+num(Math.round(r.auA))+' kWh</td></tr>':'')+
      '<tr><td>Energia che va in rete</td><td class="val">'+num(Math.round(r.im))+' kWh'+(r.balc?' (regalata)':'')+'</td></tr>'+
 
      '<tr class="sez"><td colspan="2">Quanto ci guadagni ogni anno</td></tr>'+
@@ -476,6 +566,67 @@ function disegnaEsito(soloRicalcolo){
      '</table></div>'+
      '<p class="nota" style="margin-top:1rem">Il numero da guardare è il penultimo: la detrazione torna in dieci anni, un decimo per volta, quindi nei primi anni la cassa è quella lorda.</p></div>';
 
+  /* --- auto elettrica --- */
+  if(haAuto()){
+    var e2=function(v){return num(v,2)+" €"};
+    var cKm=S.consumo100/100;                       /* kWh per chilometro, perdite comprese */
+    var cSole=S.rid*S.consumo100, cRete=S.prezzo*S.consumo100;
+    var cCol=S.colonnina*S.consumo100, cDC=COL_DC*S.consumo100;
+    var copertura = r.aCasa&&r.consAuto>0 ? r.auA/r.consAuto : 0;
+    var kmSole = cKm>0 ? r.auA/cKm : 0;
+
+    h+='<div class="carta rilievo'+(copertura>=.5?" ok":"")+'"><p class="occhiello">Il pezzo che sposta più di tutti</p><h2>L\'auto elettrica</h2>';
+
+    if(r.aCasa){
+      h+='<p><span class="pill '+(copertura>=.5?"buono":"attenzione")+'">'+
+         "Ricarica coperta dal tetto: "+num(copertura*100)+"%"+'</span></p>'+
+         '<p>Per <span class="num">'+num(Math.round(Math.max(0,S.autoKm||0)))+' km</span> l\'anno l\'auto chiede <span class="num">'+
+         num(Math.round(r.consAuto))+' kWh</span>: <strong>'+
+         (r.consAuto>=r.consCasa?"più di tutto il resto della casa messo insieme":"quasi quanto il resto della casa")+
+         '</strong>. È per questo che l\'impianto che ti ho consigliato è più grande di quello che ti servirebbe senza.</p>';
+      if(r.auA>0)
+        h+='<p>Di quei kWh, l\'impianto te ne copre <span class="num">'+num(Math.round(r.auA))+
+           '</span>: sono <span class="num">'+num(Math.round(kmSole))+' km</span> all\'anno fatti con il tuo tetto.</p>';
+    }else{
+      h+='<p><span class="pill attenzione">Ricaricata fuori, il tetto non la tocca</span></p>'+
+         '<p>La ricarichi fuori casa, quindi sul tuo contatore non pesa e nel dimensionamento dell\'impianto non l\'ho contata. Il conto però vale la pena di farlo lo stesso, perché è qui che si vedono i soldi veri.</p>';
+    }
+
+    h+='<div class="scroll"><table>'+
+       '<tr class="sez"><td colspan="2">Quanto ti costa fare 100 chilometri</td></tr>'+
+       '<tr><td>Con il sole del tuo tetto</td><td class="val">'+e2(cSole)+'</td></tr>'+
+       '<tr><td>Con la rete, da casa tua</td><td class="val">'+e2(cRete)+'</td></tr>'+
+       '<tr><td>Alla colonnina pubblica in corrente alternata</td><td class="val">'+e2(cCol)+'</td></tr>'+
+       '<tr class="forte"><td>Alla colonnina veloce in corrente continua</td><td class="val">'+e2(cDC)+'</td></tr>'+
+       '</table></div>'+
+       '<p class="nota" style="margin-top:.9rem">Calcolati su <span class="num">'+num(S.consumo100,S.consumo100%1?1:0)+
+       '</span> kWh ogni 100 km, perdite di ricarica comprese.</p>'+
+
+       '<p><strong>Attenzione al «col fotovoltaico viaggi gratis».</strong> Non è gratis: quei kWh, se non li mettevi nell\'auto, li vendevi in rete a <span class="num">'+
+       num(S.rid*100,1)+'</span> centesimi. Quello è il costo vero, ed è la riga in cima alla tabella. Resta il modo di gran lunga più economico di muoversi — ma il numero è '+e2(cSole)+' ogni 100 km, non zero.</p>';
+
+    if(r.aCasa&&r.auA>0)
+      h+='<p>Su un anno, la parte che ricarichi col sole ti fa risparmiare <span class="num">'+
+         eur(r.auA*(S.prezzo-S.rid))+'</span> rispetto a comprarla dalla rete di casa, e <span class="num">'+
+         eur(r.auA*(S.colonnina-S.rid))+'</span> rispetto a farla alla colonnina pubblica.</p>';
+    if(!r.aCasa)
+      h+='<p>Oggi quei <span class="num">'+num(Math.round(r.consAuto))+'</span> kWh li paghi <span class="num">'+
+         eur(r.consAuto*S.colonnina)+'</span> l\'anno alla colonnina. Gli stessi chilometri, ricaricando a casa nelle ore di sole, ne costerebbero <span class="num">'+
+         eur(r.consAuto*S.rid)+'</span>. Se puoi attaccarla a casa di giorno, è lì che sta la differenza — non nei pannelli in più.</p>';
+
+    if(S.quando==="notte"&&r.aCasa)
+      h+='<p><strong>Ma la attacchi di notte, e di notte il sole non c\'è.</strong> Così com\'è, l\'impianto la tua auto non la carica: la corrente che le dai la compri dalla rete come prima. Ogni <span class="num">1.000</span> kWh che riesci a spostare dalla notte alle ore di sole — sono circa <span class="num">'+
+         num(Math.round(1000/(cKm||1)))+'</span> km — valgono <span class="num">'+eur(1000*(S.prezzo-S.rid))+
+         '</span> l\'anno. Non serve cambiare abitudini tutti i giorni: bastano il fine settimana e i giorni in cui l\'auto resta a casa.</p>';
+
+    h+='<p><strong>La presa di casa non basta.</strong> Ricaricare dalla presa domestica butta via fra il <span class="num">13</span> e il <span class="num">24%</span> della corrente che paghi: l\'ha misurato l\'ADAC, e sul modello peggiore del test sono <span class="num">24,2</span> punti. Alla wallbox le perdite scendono fra il 6 e il 10%. Una wallbox installata costa intorno a <span class="num">'+
+       eur(S.costoWall)+'</span>, e nei conti qui sopra <strong>non c\'è</strong>: chiedila come voce separata nel preventivo.</p>'+
+       '<p><strong>E il contatore.</strong> Una wallbox da 3,7 kW non ci sta in un contatore da 3 kW: va alzata la potenza impegnata, e si paga.'+
+       (r.kwp>6?' Sopra i 6 kW di impianto, poi, la CEI 0-21 chiede la connessione trifase: il distributore può concedere fino a 10 kW in monofase, ma è una sua facoltà e non un tuo diritto. Con '+num(r.kwp,r.kwp%1?1:0)+' kWp è una domanda da fare prima di firmare.':'')+'</p>'+
+       '<p><strong>Sulla detrazione, non fidarti di quello che ti dicono.</strong> La detrazione dedicata alle colonnine — articolo 16-ter del DL 63/2013 — valeva per le spese sostenute fino al <strong>31 dicembre 2021</strong> e non è stata rinnovata. Oggi la wallbox può rientrare nella detrazione solo dentro un intervento di ristrutturazione edilizia agevolato. Qui non l\'ho conteggiata: fattelo mettere per iscritto da chi ti fa i lavori.</p>'+
+       '</div>';
+  }
+
   /* --- e se lo facessi più grande? --- */
   if(r.oltre && isFinite(r.oltre.anni)){
     h+='<div class="carta"><p class="occhiello">La domanda che ti farà l\'installatore</p><h2>«E se lo facciamo più grande?»</h2>'+
@@ -483,7 +634,9 @@ function disegnaEsito(soloRicalcolo){
        '</span> in più e rende <span class="num">'+eur(r.oltre.dB)+'</span> in più all\'anno: quella parte si ripaga in <span class="num">'+
        anni(r.oltre.anni)+'</span>, contro i <span class="num">'+anni(r.pbL)+'</span> dell\'impianto che ti ho consigliato.</p>'+
        '<p>Il motivo è tutto qui: di quell\'energia in più, il <span class="num">'+num(r.oltre.quotaVenduta*100)+
-       '%</span> finirebbe in rete a 11,5 centesimi invece che in casa tua a 31,63. <strong>Non è una perdita</strong> — è un investimento che rende meno e che scommette sul prezzo di mercato dell\'energia per i prossimi vent\'anni, non sulla tua bolletta. Se il tetto è grande e i soldi ci sono, si può fare: basta sapere che si sta comprando un\'altra cosa.</p></div>';
+       '%</span> finirebbe in rete a 11,5 centesimi invece che in casa tua a 31,63. <strong>Non è una perdita</strong> — è un investimento che rende meno e che scommette sul prezzo di mercato dell\'energia per i prossimi vent\'anni, non sulla tua bolletta. Se il tetto è grande e i soldi ci sono, si può fare: basta sapere che si sta comprando un\'altra cosa.</p>'+
+       (haAuto()&&r.aCasa&&r.oltre.quotaVenduta<.5?'<p><strong>Nel tuo caso però il discorso cambia.</strong> Con l\'auto attaccata di giorno, la maggior parte di quell\'energia in più non arriva mai alla rete: se la prende lei. È il motivo per cui a te il gradino successivo rende molto più che a chi l\'auto non ce l\'ha.</p>':'')+
+       '</div>';
   }
 
   /* --- batteria --- */
@@ -504,7 +657,9 @@ function disegnaEsito(soloRicalcolo){
          '<p>Ma perde capacità mentre lavora: al ritmo misurato sugli impianti veri, nei dieci anni di garanzia ti restituisce <span class="num">'+
          eur(b.cum)+'</span> dei <span class="num">'+eur(b.dC)+'</span> che è costata'+
          (b.okNetto?', e con la detrazione del '+num(b.aliq*100)+'% il conto torna.':', e non torna nemmeno contando la detrazione.')+'</p>'+
-         '<p>La garanzia tipica è di <strong>dieci anni</strong> e in Italia copre il ritorno al 60-70% della capacità. Sullo stesso identico prodotto, in Germania, certi costruttori ne garantiscono l\'80%.</p></div>';
+         '<p>La garanzia tipica è di <strong>dieci anni</strong> e in Italia copre il ritorno al 60-70% della capacità. Sullo stesso identico prodotto, in Germania, certi costruttori ne garantiscono l\'80%.</p>'+
+         (S.quando==="notte"&&r.aCasa?'<p><strong>E non contarci per l\'auto.</strong> Una batteria di casa da '+b.kwh+' kWh copre la sera della casa: l\'auto, di kWh, ne chiede '+num(Math.round(r.consAuto))+' l\'anno. Per ricaricare l\'auto col sole la strada è spostare la ricarica di giorno, non comprare un accumulo più grande.</p>':'')+
+         '</div>';
     }
   }
 
@@ -537,6 +692,14 @@ function disegnaEsito(soloRicalcolo){
      ipCampo("costoKwp","Costo al kWp (€, IVA inclusa)",S.costoKwp,50,"Indagine GSE per IEA-PVPS: 1.530 €/kWp nel 2024, più il rincaro 2026. ENEA indica 2.300, ma è un costo dichiarato al fisco, schiacciato sul massimale di 2.400.")+
      ipCampo("costoBatt","Costo della batteria (€/kWh)",S.costoBatt,50,"Forbice di mercato 600-900 €/kWh installati. Sopra i 1.000 chiedi conto del preventivo.")+
      ipCampo("degrado","Degrado della batteria (% l'anno)",Math.round(S.degrado*1000)/10,0.5,"Misura di campo su impianti reali: 2-3 punti di capacità l'anno. Figgener e altri, Nature Energy 2024, ripreso da HTW Berlin.")+
+     (haAuto()?
+       ipCampo("consumo100","Consumo dell'auto (kWh/100 km)",S.consumo100,0.5,"ADAC Ecotest, oltre cento modelli misurati, perdite di ricarica comprese: da 13,4 a 29,7 kWh/100 km. Il valore di partenza sta in mezzo alla forbice: è un'ipotesi, non una misura sulla tua auto. Se conosci il consumo reale della tua, scrivilo.")+
+       ipCampo("colonnina","Colonnina pubblica (€/kWh)",S.colonnina,0.01,"Listino Enel X Way, tariffa Pay Per Use senza abbonamento, IVA inclusa: 0,69 in corrente alternata, 0,89 in continua fino a 150 kW, 0,99 oltre i 150. Con un abbonamento o un altro operatore si scende anche a 0,45-0,50.")
+      :"")+
+     (haAuto()&&autoACasa()?
+       ipCampo("sole","Ricarica fatta col sole (%)",Math.round(quotaSole()*100),5,"Non è un dato misurato: nessuno pubblica il profilo orario della ricarica domestica italiana su campione statistico. È l'ipotesi che discende dalla tua risposta sull'orario — 80% se ricarichi di giorno, 40% un po' e un po', 5% di notte — e puoi cambiarla.")+
+       ipCampo("costoWall","Wallbox installata (€)",S.costoWall,50,"Forbice di mercato 500-1.500 € secondo potenza, marca e lunghezza della linea. Non entra in nessuno dei conti di rientro: serve solo a ricordarti di farla quotare a parte.")
+      :"")+
      '</div>'+
      '<div class="avviso"><strong>Da dove viene la produzione.</strong> Da PVGIS del Centro comune di ricerca europeo, interrogato città per città: <span class="num">1.282</span> kWh per kWp al Nord, <span class="num">1.370</span> al Centro, <span class="num">1.456</span> al Sud, con tetto a 35° esposto a sud. Un tetto a est o a ovest rende il <span class="num">20%</span> in meno, un pannello verticale da balcone il <span class="num">33%</span> in meno. Puoi rifare il conto per il tuo indirizzo su <a href="https://re.jrc.ec.europa.eu/pvg_tools/it/" target="_blank" rel="noopener">PVGIS</a>.</div></div>';
 
@@ -566,10 +729,16 @@ function disegnaEsito(soloRicalcolo){
 
   document.getElementById("palco").innerHTML='<div id="esito-sopra">'+h+'</div>'+hIp+hSotto;
 
-  [["prezzo",1],["rid",1],["costoKwp",1],["costoBatt",1]].forEach(function(c){
-    document.getElementById("ip-"+c[0]).addEventListener("input",function(e){
-      S[c[0]]=parseFloat(e.target.value)||S[c[0]]; ricalcola();
+  ["prezzo","rid","costoKwp","costoBatt","consumo100","colonnina","costoWall"].forEach(function(c){
+    var el=document.getElementById("ip-"+c);
+    if(!el) return;
+    el.addEventListener("input",function(e){
+      S[c]=parseFloat(e.target.value)||S[c]; ricalcola();
     });
+  });
+  var elSole=document.getElementById("ip-sole");
+  if(elSole) elSole.addEventListener("input",function(e){
+    var v=parseFloat(e.target.value); if(!isNaN(v)&&v>=0&&v<=100){S.soleManuale=v/100; ricalcola();}
   });
   document.getElementById("ip-degrado").addEventListener("input",function(e){
     S.degrado=(parseFloat(e.target.value)||0)/100; ricalcola();
@@ -603,7 +772,9 @@ function disegnaEsito(soloRicalcolo){
     setTimeout(function(){URL.revokeObjectURL(a.href); a.remove();},1000);
   });
   document.getElementById("rifai").addEventListener("click",function(){
-    S.spazi=[]; S.autoManuale=null; S.batteria=null; idx=0; disegnaPasso();
+    S.spazi=[]; S.autoManuale=null; S.batteria=null;
+    S.auto=null; S.soleManuale=null; S.autoKm=AUTO_KM; S.quando="giorno";
+    idx=0; disegnaPasso();
   });
   document.getElementById("modifica").addEventListener("click",function(){
     idx=attivi().length-1; disegnaPasso();
@@ -626,6 +797,15 @@ var OBBLIGHI_BATT=[
  ["Garanzia della batteria","Anni, e soprattutto <b>quale capacità residua è garantita alla scadenza</b>: 60%, 70% o 80%. È la voce su cui i produttori differenziano l'Italia dagli altri Paesi europei. Chiedere anche il tetto di energia complessiva (throughput) in MWh, oltre il quale la garanzia decade comunque."],
  ["Compatibilità","Conferma scritta che l'inverter proposto è nella lista di compatibilità del produttore della batteria: con un inverter non approvato diversi costruttori annullano la garanzia."]
 ];
+var OBBLIGHI_WALL=[
+ ["Wallbox","Marca, modello, potenza erogata in kW e se è monofase o trifase. Indicare se ha la <b>gestione dinamica del carico</b>, cioè se sa ridurre da sola la potenza di ricarica per non far saltare il contatore mentre in casa si sta usando altro."],
+ ["Linea e protezioni","Sezione e lunghezza del cavo dal quadro alla wallbox, protezioni dedicate e tipo di interruttore differenziale. Se serve aumentare la potenza impegnata del contatore, dirlo qui e quantificarlo."],
+ ["Ricarica con il sole","Se la wallbox sa modulare la ricarica seguendo l'energia che l'impianto sta producendo in quel momento, e che cosa serve perché lo faccia davvero: quale dispositivo, quale collegamento, a quale prezzo. È la funzione che decide se l'auto la ricarica il tetto o la rete."]
+];
+var DOMANDE_AUTO=[
+ "La wallbox proposta ricarica l'auto seguendo la produzione istantanea del fotovoltaico? Questa funzione è compresa nel prezzo o è un'opzione a pagamento, e richiede altri componenti?",
+ "Con la potenza del mio contatore, quale potenza di ricarica posso usare davvero mentre in casa sono accesi gli altri carichi, e serve un aumento di potenza impegnata?"
+];
 var DOMANDE=[
  "Qual è la capacità residua della batteria garantita al decimo anno, in percentuale sulla capacità utile iniziale?",
  "La garanzia decade o si riduce se l'impianto resta scollegato da internet o non è registrato sul portale del produttore?",
@@ -638,6 +818,7 @@ var DOMANDE=[
 function costruisciReport(r,b){
   var E=etichette(), oggi=new Date().toLocaleDateString("it-IT",{day:"numeric",month:"long",year:"numeric"});
   var kwhBatt = b&&!b.nulla ? b.kwh : (r.balc?0:Math.max(5,Math.round(r.kwp*1.6)));
+  var wall = haAuto() && autoACasa() && !r.balc;
   var conf = r.balc
     ? "un kit fotovoltaico da balcone di potenza inferiore a 800 W"
     : "un impianto fotovoltaico da <b>"+num(r.kwp,r.kwp%1?1:0)+" kWp</b>";
@@ -653,25 +834,32 @@ function costruisciReport(r,b){
     riga("Spazio disponibile",E.spazi)+
     (r.tetto?riga("Esposizione del tetto",E.orient):"")+
     riga("Presenza in casa durante il giorno",E.uso)+
+    (haAuto()?riga("Auto elettrica",E.auto):"")+
+    (haAuto()?riga("Percorrenza annua dell'auto",num(Math.round(Math.max(0,S.autoKm||0)))+" km"):"")+
+    (r.aCasa?riga("Quando viene ricaricata",E.quando):"")+
     riga("Tipo di immobile",S.casa==="prima"?"abitazione principale":"altro immobile")+
     '</tbody></table>'+
     '<p class="guida">Questi dati sono una mia stima di partenza, non un progetto: il dimensionamento definitivo spetta a voi dopo il sopralluogo. Se ritenete che la taglia vada cambiata, indicate per iscritto perché.</p>'+
 
     '<h2>2 · Che cosa chiedo di quotare</h2>'+
     '<p>Chiedo un preventivo per '+conf+', da installare presso la mia abitazione.</p>'+
-    (r.balc?'':'<p><b>Chiedo due voci di prezzo separate</b>, così da poterle valutare distintamente:</p><ol>'+
+    (r.balc?'':'<p><b>Chiedo '+(wall?"tre":"due")+' voci di prezzo separate</b>, così da poterle valutare distintamente:</p><ol>'+
       '<li>l\'impianto senza sistema di accumulo;</li>'+
-      '<li>il costo aggiuntivo di un accumulo da circa '+kwhBatt+' kWh, indicato a parte e non incorporato nel totale.</li></ol>'+
-      '<p class="guida">Chiedo la separazione perché voglio poter decidere sull\'accumulo guardando quanto costa e quanto rende <i>quello</i>, non l\'insieme.</p>')+
+      '<li>il costo aggiuntivo di un accumulo da circa '+kwhBatt+' kWh, indicato a parte e non incorporato nel totale'+(wall?';':'.')+'</li>'+
+      (wall?'<li>la fornitura e la posa di una <b>wallbox</b> per la ricarica dell\'auto elettrica, compresi la linea dedicata e l\'eventuale aumento di potenza del contatore: anche questa indicata a parte.</li>':'')+
+      '</ol>'+
+      '<p class="guida">Chiedo la separazione perché voglio poter decidere su ogni pezzo guardando quanto costa e quanto rende <i>quello</i>, non l\'insieme.</p>')+
 
     '<h2>3 · Che cosa il preventivo deve indicare</h2>'+
     '<p class="guida">Un preventivo che non contiene queste voci non è confrontabile con gli altri, e non potrò valutarlo.</p><ul>'+
     OBBLIGHI.map(function(o){return '<li><b>'+o[0]+'.</b> '+o[1]+'</li>'}).join("")+
     (r.balc?'':OBBLIGHI_BATT.map(function(o){return '<li><b>'+o[0]+'.</b> '+o[1]+'</li>'}).join(""))+
+    (wall?OBBLIGHI_WALL.map(function(o){return '<li><b>'+o[0]+'.</b> '+o[1]+'</li>'}).join(""):"")+
     '</ul>'+
 
     '<h2>4 · Domande a cui chiedo risposta scritta</h2><ol>'+
-    DOMANDE.filter(function(_,i){return r.balc? i>2 : true}).map(function(d){return '<li>'+d+'</li>'}).join("")+
+    DOMANDE.filter(function(_,i){return r.balc? i>2 : true}).concat(wall?DOMANDE_AUTO:[])
+      .map(function(d){return '<li>'+d+'</li>'}).join("")+
     '</ol>'+
 
     '<div class="rompi"></div>'+
@@ -682,6 +870,8 @@ function costruisciReport(r,b){
      "Moduli: marca e modello","Garanzia di prodotto dei moduli (anni)","Inverter: marca e modello",
      "Garanzia dell'inverter (anni)"].concat(
       r.balc?[]:["Accumulo: marca, modello, capacità utile","Capacità residua garantita a 10 anni (%)","Costo del solo accumulo (€)"]
+     ).concat(
+      wall?["Wallbox: marca, modello, potenza (kW)","Costo della sola wallbox installata (€)","Ricarica modulata sul fotovoltaico (sì/no)","Aumento di potenza del contatore compreso (sì/no)"]:[]
      ).concat(["Pratiche comprese (sì/no)","Ponteggio compreso (sì/no)",
      "Prezzo totale IVA compresa (€)","Tempo di consegna (giorni)"])
     .map(function(v){return '<tr class="vuoto"><td>'+v+'</td><td></td><td></td><td></td></tr>'}).join("")+
@@ -692,6 +882,7 @@ function costruisciReport(r,b){
     '<table><tbody>'+
     riga("Produzione stimata",num(Math.round(r.prod))+" kWh l'anno")+
     riga("Quota consumata sul posto",num(r.quota*100)+"%")+
+    (r.auA>0?riga("Di cui destinata alla ricarica dell'auto",num(Math.round(r.auA))+" kWh l'anno"):"")+
     riga("Risparmio stimato in bolletta",eur(r.risp)+" l'anno")+
     (r.balc?"":riga("Ricavo stimato dalla vendita in rete",eur(r.vend)+" l'anno"))+
     riga("Costo di riferimento",eur(r.costo))+
